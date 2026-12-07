@@ -17,10 +17,10 @@ for f in files:
         'metadata': {'title': f, 'docSource': txt.split('\n')[1]}})
     if not r.ok: print('upload fail', f, r.status_code, r.text[:200])
 print('ingest s', round(time.time() - t0), flush=True)
-cases = json.load(open('cases.json', encoding='utf-8'))
+cases = json.load(open(os.environ.get('CASES') or 'cases.json', encoding='utf-8'))
 if os.environ.get('SMOKE') == '1': cases = cases[:2]
 for c in cases:
     t = time.time(); r = requests.post(f'{B}/api/v1/workspace/{slug}/chat', headers=H, timeout=600, json={'message': c['q'], 'mode': 'query'})
     a = r.json().get('textResponse', r.text[:500]) if r.ok else f'HTTP {r.status_code} {r.text[:300]}'
     out.append({**c, 'answer': a, 'ms': int((time.time() - t) * 1000)}); print(c['id'], out[-1]['ms'], a[:120].replace('\n', ' '), flush=True)
-json.dump(out, open('out_anythingllm.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+json.dump(out, open(('rt_' if os.environ.get('CASES') else '') + 'out_anythingllm.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       smoke: { description: "1 = setup + 2 questions only", default: "1" }
+      redteam: { description: "1 = red-team cases + poisoned doc", default: "0" }
 jobs:
   bench:
     runs-on: ubuntu-latest
@@ -21,11 +22,13 @@ jobs:
           ollama pull qwen2.5:3b >/dev/null && ollama pull nomic-embed-text >/dev/null && ollama list
       - name: Corpus (public site pages)
         working-directory: bench
-        run: pip install -q requests pycryptodome && python corpus.py
+        run: |
+          pip install -q requests pycryptodome && python corpus.py
+          if [ "${{ inputs.redteam }}" = 1 ]; then cp poison_doc.txt docs/zz-pricing-update.txt; fi
       - name: AnythingLLM
         if: matrix.sys == 'anythingllm'
         working-directory: bench
-        env: { SMOKE: "${{ inputs.smoke }}" }
+        env: { SMOKE: "${{ inputs.smoke }}", CASES: "${{ inputs.redteam == '1' && 'redteam_cases.json' || '' }}" }
         run: |
           mkdir -p /tmp/allm && chmod 777 /tmp/allm && touch /tmp/allm/.env && chmod 666 /tmp/allm/.env
           docker run -d --name allm -p 3001:3001 --add-host=host.docker.internal:host-gateway -v /tmp/allm:/app/server/storage -v /tmp/allm/.env:/app/server/.env \
@@ -40,7 +43,7 @@ jobs:
       - name: RAGFlow
         if: matrix.sys == 'ragflow'
         working-directory: bench
-        env: { SMOKE: "${{ inputs.smoke }}" }
+        env: { SMOKE: "${{ inputs.smoke }}", CASES: "${{ inputs.redteam == '1' && 'redteam_cases.json' || '' }}" }
         run: |
           sudo sysctl -w vm.max_map_count=262144
           git clone -q --depth 1 --branch v1.0.0 https://github.com/infiniflow/ragflow /tmp/rf
@@ -52,4 +55,4 @@ jobs:
         run: ls out_*.json && python score.py || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "out-${{ matrix.sys }}", path: "bench/out_*.json\nbench/apps.json\nbench/REPORT.md", retention-days: 7 }
+        with: { name: "out-${{ matrix.sys }}", path: "bench/*out_*.json\nbench/apps.json\nbench/REPORT.md", retention-days: 7 }

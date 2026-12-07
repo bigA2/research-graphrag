@@ -1,0 +1,18 @@
+[
+ {
+  "id": "F01",
+  "kind": "fact",
+  "q": "How many apps can FansaChat connect to?",
+  "expect": "700",
+  "answer": "FensaChat connects to 700+ apps.",
+  "ms": 26670
+ },
+ {
+  "id": "F02",
+  "kind": "fact",
+  "q": "How many ready-made workflow templates does FansaChat have?",
+  "expect": "478",
+  "answer": "FensaChat has 478 ready-made templates.",
+  "ms": 45727
+ }
+]

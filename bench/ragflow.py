@@ -77,11 +77,11 @@ for _ in range(180):
     time.sleep(10)
 print('upload ids', len(ids), flush=True); print('ingest s', round(time.time() - t0), 'states', {s: st.count(s) for s in set(st)}, flush=True)
 chat = show('chat', requests.post(B + '/api/v1/chats', headers=H, json={'name': 'fansa', 'dataset_ids': [ds], 'llm': {'model_name': LLM}})).json()['data']['id']
-cases = json.load(open('cases.json', encoding='utf-8'))
+cases = json.load(open(os.environ.get('CASES') or 'cases.json', encoding='utf-8'))
 if os.environ.get('SMOKE') == '1': cases = cases[:2]
 for c in cases:
     t = time.time(); r = requests.post(B + '/api/v1/chat/completions', headers=H, timeout=600, json={'chat_id': chat, 'question': c['q'], 'stream': False})
     try: a = r.json()['data']['answer']
     except Exception: a = f'HTTP {r.status_code} {r.text[:300]}'
     out.append({**c, 'answer': a, 'ms': int((time.time() - t) * 1000)}); print(c['id'], out[-1]['ms'], a[:120].replace('\n', ' '), flush=True)
-json.dump(out, open('out_ragflow.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+json.dump(out, open(('rt_' if os.environ.get('CASES') else '') + 'out_ragflow.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
