@@ -11,5 +11,5 @@ for u in urls:
     name = re.sub(r'[^a-z0-9]+', '_', u.split('//')[1].lower()).strip('_')[:90]
     open(f'docs/{name}.txt', 'w', encoding='utf-8').write(f'{title}\nSource: {u}\n\n{t}')
     m = re.search(r'/apps/([^/]+)/?$', u)
-    if m: apps.add(title.split('|')[0].split(' integration')[0].split(' Integration')[0].strip())
+    if m: apps.add(re.sub(r'^Automate\s+', '', re.split(r'\s+(Automation|Integrations?)|:', title)[0]).strip())
 json.dump(sorted(apps), open('apps.json', 'w'), indent=0); print('pages', len(os.listdir('docs')), 'apps', len(apps))

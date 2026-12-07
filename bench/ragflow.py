@@ -24,13 +24,25 @@ for p in ['/v1/user/login', '/api/v1/user/login', '/api/v1/users/login', '/api/v
     r = show('login ' + p, S.post(B + p, json={'email': email, 'password': pw}))
     if r.ok and r.json().get('code') == 0: auth = r.headers.get('Authorization') or r.json().get('data', {}).get('access_token'); break
 print('auth?', bool(auth)); S.headers['Authorization'] = auth or ''
-WEB = subprocess.run(["docker", "exec", C, "sh", "-c", "grep -rhoaE '[\"`][^\"`]{0,30}(provider|users/me|/llm|instances?)[^\"`]{0,50}[\"`]' /ragflow/web 2>/dev/null | sort -u | head -120"], capture_output=True, text=True).stdout
-print('WEB provider strings:', WEB.replace(chr(10), ' || ')[:6000], flush=True)
-for pth in ['/api/v1/providers', '/api/v1/users/me/providers', '/api/v1/llm/factories', '/api/v1/users/me/models/providers']: show('GET ' + pth, S.get(B + pth))
-for pth in [r for r in routes if re.search('provider|factor|/models', r, re.I)][:12]: show('GET ' + pth, S.get(B + pth.replace('{', '').replace('}', '')))
-for pth, body in [('/api/v1/users/me/models', {'provider': 'Ollama', 'model_type': 'chat', 'model_name': 'qwen2.5:3b', 'base_url': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192}),
-                  ('/api/v1/users/me/models', {'llm_factory': 'Ollama', 'model_type': 'chat', 'llm_name': 'qwen2.5:3b', 'api_base': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192})]:
-    show('POST ' + pth, S.post(B + pth, json=body))
+OLB = 'http://172.17.0.1:11434'
+for body in [{'name': 'Ollama', 'base_url': OLB, 'api_key': 'x'}, {'provider': 'Ollama', 'base_url': OLB, 'api_key': 'x'},
+             {'llm_factory': 'Ollama', 'api_base': OLB, 'api_key': 'x'}, {'name': 'Ollama', 'provider_name': 'Ollama', 'config': {'base_url': OLB}}]:
+    r = show('POST /api/v1/providers', S.post(B + '/api/v1/providers', json=body))
+    if r.ok and r.json().get('code') == 0: break
+pv = show('GET providers', S.get(B + '/api/v1/providers')).json().get('data') or []
+pid = (pv[0].get('id') or pv[0].get('name')) if pv else 'Ollama'
+for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
+    for pth, body in [(f'/api/v1/providers/{pid}/models', {'name': name, 'model_type': typ, 'max_tokens': 8192}),
+                      (f'/api/v1/providers/{pid}/models', {'model_name': name, 'model_type': typ, 'max_tokens': 8192}),
+                      (f'/api/v1/providers/{pid}/instances', {'name': 'local', 'base_url': OLB, 'api_key': 'x'})]:
+        r = show(f'POST {pth} {typ}', S.post(B + pth, json=body))
+        if r.ok and r.json().get('code') == 0: break
+show('GET provider models', S.get(B + f'/api/v1/providers/{pid}/models'))
+for body in [{'llm_id': 'qwen2.5:3b@Ollama', 'embd_id': 'nomic-embed-text@Ollama'}]:
+    for m in ('put', 'patch', 'post'):
+        r = show(f'{m} users/me/models', getattr(S, m)(B + '/api/v1/users/me/models', json=body))
+        if r.ok and r.json().get('code') == 0: break
+show('GET my models', S.get(B + '/api/v1/users/me/models'))
 OL = 'http://172.17.0.1:11434'
 for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
     for p in [r for r in routes if re.search('add_llm|llm/add|models?/add|set_api_key|providers?$', r, re.I)][:6] or ['/v1/llm/add_llm']:
