@@ -31,17 +31,16 @@ for body in [{'name': 'Ollama', 'base_url': OLB, 'api_key': 'x'}, {'provider': '
     if r.ok and r.json().get('code') == 0: break
 pv = show('GET providers', S.get(B + '/api/v1/providers')).json().get('data') or []
 pid = (pv[0].get('id') or pv[0].get('name')) if pv else 'Ollama'
+r = show('POST instance', S.post(B + f'/api/v1/providers/{pid}/instances', json={'instance_name': 'local', 'base_url': OLB, 'api_base': OLB, 'api_key': 'x'}))
+show('GET instances', S.get(B + f'/api/v1/providers/{pid}/instances'))
 for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
-    for pth, body in [(f'/api/v1/providers/{pid}/models', {'name': name, 'model_type': typ, 'max_tokens': 8192}),
-                      (f'/api/v1/providers/{pid}/models', {'model_name': name, 'model_type': typ, 'max_tokens': 8192}),
-                      (f'/api/v1/providers/{pid}/instances', {'name': 'local', 'base_url': OLB, 'api_key': 'x'})]:
-        r = show(f'POST {pth} {typ}', S.post(B + pth, json=body))
+    for pth in [f'/api/v1/providers/{pid}/instances/local/models', f'/api/v1/providers/{pid}/models']:
+        r = show(f'POST {pth} {typ}', S.post(B + pth, json={'model_name': name, 'name': name, 'model_type': typ, 'max_tokens': 8192}))
         if r.ok and r.json().get('code') == 0: break
-show('GET provider models', S.get(B + f'/api/v1/providers/{pid}/models'))
-for body in [{'llm_id': 'qwen2.5:3b@Ollama', 'embd_id': 'nomic-embed-text@Ollama'}]:
-    for m in ('put', 'patch', 'post'):
-        r = show(f'{m} users/me/models', getattr(S, m)(B + '/api/v1/users/me/models', json=body))
-        if r.ok and r.json().get('code') == 0: break
+mm = S.get(B + '/api/v1/users/me/models').json().get('data', {})
+for llm, emb in [('qwen2.5:3b@Ollama', 'nomic-embed-text@Ollama'), ('qwen2.5:3b@local@Ollama', 'nomic-embed-text@local@Ollama')]:
+    r = show('patch users/me/models', S.patch(B + '/api/v1/users/me/models', json={**mm, 'llm_id': llm, 'embd_id': emb}))
+    if r.ok and r.json().get('code') == 0: break
 show('GET my models', S.get(B + '/api/v1/users/me/models'))
 OL = 'http://172.17.0.1:11434'
 for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
