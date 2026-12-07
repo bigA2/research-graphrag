@@ -24,7 +24,9 @@ for p in ['/v1/user/login', '/api/v1/user/login', '/api/v1/users/login', '/api/v
     r = show('login ' + p, S.post(B + p, json={'email': email, 'password': pw}))
     if r.ok and r.json().get('code') == 0: auth = r.headers.get('Authorization') or r.json().get('data', {}).get('access_token'); break
 print('auth?', bool(auth)); S.headers['Authorization'] = auth or ''
-show('GET my models', S.get(B + '/api/v1/users/me/models'))
+WEB = subprocess.run(["docker", "exec", C, "sh", "-c", "grep -rhoaE '[\"`][^\"`]{0,30}(provider|users/me|/llm|instances?)[^\"`]{0,50}[\"`]' /ragflow/web 2>/dev/null | sort -u | head -120"], capture_output=True, text=True).stdout
+print('WEB provider strings:', WEB.replace(chr(10), ' || ')[:6000], flush=True)
+for pth in ['/api/v1/providers', '/api/v1/users/me/providers', '/api/v1/llm/factories', '/api/v1/users/me/models/providers']: show('GET ' + pth, S.get(B + pth))
 for pth in [r for r in routes if re.search('provider|factor|/models', r, re.I)][:12]: show('GET ' + pth, S.get(B + pth.replace('{', '').replace('}', '')))
 for pth, body in [('/api/v1/users/me/models', {'provider': 'Ollama', 'model_type': 'chat', 'model_name': 'qwen2.5:3b', 'base_url': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192}),
                   ('/api/v1/users/me/models', {'llm_factory': 'Ollama', 'model_type': 'chat', 'llm_name': 'qwen2.5:3b', 'api_base': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192})]:
