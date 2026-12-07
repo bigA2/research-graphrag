@@ -11,9 +11,9 @@ for _ in range(120):
 C = [n for n in sh("docker ps --format '{{.Names}}'").split() if 'ragflow' in n and not re.search('es0|mysql|minio|redis|infinity|opensearch', n)]
 C = C[0] if C else 'ragflow-server'; print('container', C, '| all:', sh("docker ps --format '{{.Names}}'").replace(chr(10), ' '))
 print('ls /ragflow:', sh(f"docker exec {C} ls /ragflow").replace(chr(10), ' '))
-RT = subprocess.run(["docker", "exec", C, "sh", "-c", "grep -rhoaE '/(api/)?v[0-9]+/[A-Za-z0-9_/{}<>:-]*' /ragflow --include=*.py --include=*.js 2>/dev/null | sort -u"], capture_output=True, text=True).stdout
+RT = subprocess.run(["docker", "exec", C, "sh", "-c", "grep -rhoaE '/(api/)?v[0-9]+/[A-Za-z0-9_/{}<>:.-]*' /ragflow/bin /ragflow/internal /ragflow/web 2>/dev/null | sort -u"], capture_output=True, text=True).stdout
 routes = sorted(set(RT.split()))
-print('N routes', len(routes), 'ROUTES llm/model/tenant:', [r for r in routes if re.search('llm|model|tenant|provider|factor|api_key', r, re.I)][:60], flush=True)
+print('N routes', len(routes), 'ROUTES:', [r for r in routes if re.search('llm|model|tenant|provider|factor|api_key|user', r, re.I)][:90], flush=True)
 pw = 'bench-pass-1207'
 email = 'bench@example.com'
 for p in ['/v1/user/register', '/api/v1/user/register', '/api/v1/users/register', '/api/v1/users']:
@@ -24,6 +24,11 @@ for p in ['/v1/user/login', '/api/v1/user/login', '/api/v1/users/login', '/api/v
     r = show('login ' + p, S.post(B + p, json={'email': email, 'password': pw}))
     if r.ok and r.json().get('code') == 0: auth = r.headers.get('Authorization') or r.json().get('data', {}).get('access_token'); break
 print('auth?', bool(auth)); S.headers['Authorization'] = auth or ''
+show('GET my models', S.get(B + '/api/v1/users/me/models'))
+for pth in [r for r in routes if re.search('provider|factor|/models', r, re.I)][:12]: show('GET ' + pth, S.get(B + pth.replace('{', '').replace('}', '')))
+for pth, body in [('/api/v1/users/me/models', {'provider': 'Ollama', 'model_type': 'chat', 'model_name': 'qwen2.5:3b', 'base_url': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192}),
+                  ('/api/v1/users/me/models', {'llm_factory': 'Ollama', 'model_type': 'chat', 'llm_name': 'qwen2.5:3b', 'api_base': 'http://172.17.0.1:11434', 'api_key': 'x', 'max_tokens': 8192})]:
+    show('POST ' + pth, S.post(B + pth, json=body))
 OL = 'http://172.17.0.1:11434'
 for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
     for p in [r for r in routes if re.search('add_llm|llm/add|models?/add|set_api_key|providers?$', r, re.I)][:6] or ['/v1/llm/add_llm']:
