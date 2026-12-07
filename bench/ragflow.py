@@ -59,13 +59,19 @@ for i in range(0, len(files), 20):
     r = requests.post(f'{B}/api/v1/datasets/{ds}/documents', headers=H, files=fs, timeout=300)
     if r.ok and r.json().get('code') == 0: ids += [d['id'] for d in r.json()['data']]
     else: show('upload', r)
-show('parse', requests.post(f'{B}/api/v1/datasets/{ds}/chunks', headers=H, json={'document_ids': ids}))
+st = []
+for k in range(12):
+    r = show('parse', requests.post(f'{B}/api/v1/datasets/{ds}/chunks', headers=H, json={'document_ids': ids}))
+    if r.ok and r.json().get('code') == 0: break
+    time.sleep(20)
 for _ in range(180):
-    j = requests.get(f'{B}/api/v1/datasets/{ds}/documents?page_size=500', headers=H).json()
-    if 'data' not in j: j = S.get(f'{B}/api/v1/datasets/{ds}/documents?page_size=500').json()
-    if 'data' not in j: print('doclist', str(j)[:400], 'ids', len(ids)); break
-    r = j['data']
-    docs = r.get('docs', r) if isinstance(r, dict) else r; st = [d.get('run') for d in docs]
+    docs = []
+    for pg in (1, 2, 3):
+        j = requests.get(f'{B}/api/v1/datasets/{ds}/documents?page={pg}&page_size=100', headers=H).json()
+        if 'data' not in j: print('doclist', str(j)[:300]); break
+        r = j['data']; docs += r.get('docs', []) if isinstance(r, dict) else r
+    st = [str(d.get('run')) for d in docs]
+    if not st: break
     if all(s in ('DONE', 'FAIL', '3', '4') for s in st): break
     time.sleep(10)
 print('upload ids', len(ids), flush=True); print('ingest s', round(time.time() - t0), 'states', {s: st.count(s) for s in set(st)}, flush=True)
