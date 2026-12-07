@@ -30,8 +30,8 @@ for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
         if r.ok and r.json().get('code') == 0: break
 key = None
 for p in ['/v1/system/new_token', '/api/v1/system/new_token', '/api/v1/system/tokens', '/api/v1/tokens']:
-    r = show('token ' + p, S.post(B + p, json={}))
-    if r.ok and r.json().get('code') == 0: d = r.json()['data']; key = d.get('token') if isinstance(d, dict) else d; break
+    r = S.post(B + p, json={}); print('token', p, r.status_code)
+    if r.ok and r.json().get('code') == 0: d = r.json()['data']; key = d.get('token') if isinstance(d, dict) else d; print('token ok (not printed)'); break
 TR = ['/api/v1' + r if not r.startswith('/api') else r for r in routes if 'tenant' in r.lower()][:4]
 for p in TR:
     ti = show('tenant get ' + p, S.get(B + p))

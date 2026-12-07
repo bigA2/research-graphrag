@@ -7,7 +7,7 @@ for _ in range(60):
         if requests.get(B + '/api/ping', timeout=5).ok: break
     except Exception: pass
     time.sleep(5)
-key = j(requests.post(B + '/api/system/generate-api-key', timeout=30))
+key = requests.post(B + '/api/system/generate-api-key', timeout=30).json(); print('api key created (not printed)')
 key = (key.get('apiKey') or {}).get('secret') or key.get('secret'); H = {'Authorization': f'Bearer {key}'}
 slug = j(requests.post(B + '/api/v1/workspace/new', json={'name': 'fansa'}, headers=H, timeout=30))['workspace']['slug']
 files = sorted(os.listdir('docs')); t0 = time.time()
