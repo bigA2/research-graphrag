@@ -49,7 +49,7 @@ if sys.argv[1] == 'worker':
     urls = D['todo'][lane][k::n]
     run(lane, urls, f'out_{lane}_{k}.json')
 else:  # supervisor: merge, then re-audit anything a worker dropped
-    for lane in ('GEO', 'SEO'):
+    for lane in D['todo']:
         allr = {}
         for f in glob.glob(f'parts/**/out_{lane}_*.json', recursive=True): allr.update(json.load(open(f, encoding='utf-8')))
         miss = [u for u in D['todo'][lane] if u not in allr]

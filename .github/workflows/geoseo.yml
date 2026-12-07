@@ -3,13 +3,13 @@ on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   worker:
-    # 6 supervised groups (GEO x3, SEO x3), 10 workers each = 60 workers
+    # 10 supervised groups (5 lanes x 2), 10 workers each = 100 workers; supervisor re-audits anything dropped
     strategy:
       fail-fast: false
       max-parallel: 20
       matrix:
-        lane: [GEO, SEO]
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]
+        lane: [AEO, AIO, SXO, GEO, SEO]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -21,7 +21,7 @@ jobs:
           ollama pull qwen2.5:7b >/dev/null
       - name: Audit shard
         working-directory: bench
-        run: python geoseo_audit.py worker ${{ matrix.lane }} ${{ matrix.shard }} 30
+        run: python geoseo_audit.py worker ${{ matrix.lane }} ${{ matrix.shard }} 20
       - uses: actions/upload-artifact@v4
         with: { name: "part-${{ matrix.lane }}-${{ matrix.shard }}", path: bench/out_*.json, retention-days: 1 }
   supervisor:
@@ -42,4 +42,4 @@ jobs:
         working-directory: bench
         run: python geoseo_audit.py supervise
       - uses: actions/upload-artifact@v4
-        with: { name: results, path: "bench/*EO.json", retention-days: 1 }
+        with: { name: results, path: "bench/*O.json", retention-days: 1 }
