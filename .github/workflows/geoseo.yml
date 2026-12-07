@@ -1,0 +1,43 @@
+name: geoseo-audit
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  worker:
+    # 6 supervised groups (GEO x3, SEO x3), 10 workers each = 60 workers
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        lane: [GEO, SEO]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ollama + qwen2.5:7b
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama pull qwen2.5:7b >/dev/null
+      - name: Audit shard
+        working-directory: bench
+        run: python geoseo_audit.py worker ${{ matrix.lane }} ${{ matrix.shard }} 30
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.lane }}-${{ matrix.shard }}", path: bench/out_*.json, retention-days: 1 }
+  supervisor:
+    needs: worker
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "part-*", path: bench/parts }
+      - name: Ollama + qwen2.5:7b
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama pull qwen2.5:7b >/dev/null
+      - name: Merge + re-audit dropped pages
+        working-directory: bench
+        run: python geoseo_audit.py supervise
+      - uses: actions/upload-artifact@v4
+        with: { name: results, path: "bench/*EO.json", retention-days: 1 }
