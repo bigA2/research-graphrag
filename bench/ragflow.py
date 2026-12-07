@@ -70,7 +70,8 @@ for _ in range(180):
         j = requests.get(f'{B}/api/v1/datasets/{ds}/documents?page={pg}&page_size=100', headers=H).json()
         if 'data' not in j: print('doclist', str(j)[:300]); break
         r = j['data']; docs += r.get('docs', []) if isinstance(r, dict) else r
-    st = [str(d.get('run')) for d in docs]
+    st = [('DONE' if (d.get('progress') or 0) >= 1 or (d.get('chunk_count') or 0) > 0 else str(d.get('run') or d.get('run_status') or d.get('status'))) for d in docs]
+    if docs and _ == 0: print('doc keys', sorted(docs[0])[:40], flush=True)
     if not st: break
     if all(s in ('DONE', 'FAIL', '3', '4') for s in st): break
     time.sleep(10)
