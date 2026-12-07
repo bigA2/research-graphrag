@@ -10,9 +10,10 @@ for _ in range(120):
     time.sleep(10)
 C = [n for n in sh("docker ps --format '{{.Names}}'").split() if 'ragflow' in n and not re.search('es0|mysql|minio|redis|infinity|opensearch', n)]
 C = C[0] if C else 'ragflow-server'; print('container', C, '| all:', sh("docker ps --format '{{.Names}}'").replace(chr(10), ' '))
-RT = subprocess.run(["docker", "exec", C, "grep", "-rhoE", r"(route|get|post|put|patch|delete)\([\"']/[^\"']*", "/ragflow/api"], capture_output=True, text=True).stdout
-routes = sorted(set(re.findall(r"/[A-Za-z0-9_/<>{}:.-]+", RT)))
-print('ROUTES llm/model/tenant/provider:', [r for r in routes if re.search('llm|model|tenant|provider|factor|api_key', r, re.I)], flush=True)
+print('ls /ragflow:', sh(f"docker exec {C} ls /ragflow").replace(chr(10), ' '))
+RT = subprocess.run(["docker", "exec", C, "sh", "-c", "grep -rhoaE '/(api/)?v[0-9]+/[A-Za-z0-9_/{}<>:-]*' /ragflow --include=*.py --include=*.js 2>/dev/null | sort -u"], capture_output=True, text=True).stdout
+routes = sorted(set(RT.split()))
+print('N routes', len(routes), 'ROUTES llm/model/tenant:', [r for r in routes if re.search('llm|model|tenant|provider|factor|api_key', r, re.I)][:60], flush=True)
 pw = 'bench-pass-1207'
 email = 'bench@example.com'
 for p in ['/v1/user/register', '/api/v1/user/register', '/api/v1/users/register', '/api/v1/users']:
@@ -25,14 +26,14 @@ for p in ['/v1/user/login', '/api/v1/user/login', '/api/v1/users/login', '/api/v
 print('auth?', bool(auth)); S.headers['Authorization'] = auth or ''
 OL = 'http://172.17.0.1:11434'
 for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
-    for p in ['/api/v1' + r if not r.startswith('/api') else r for r in routes if re.search('add|set_api_key', r) and re.search('llm|model|provider', r, re.I)][:6] or ['/api/v1/llm/add_llm']:
+    for p in [r for r in routes if re.search('add_llm|llm/add|models?/add|set_api_key|providers?$', r, re.I)][:6] or ['/v1/llm/add_llm']:
         r = show(f'add {typ} {p}', S.post(B + p, json={'llm_factory': 'Ollama', 'llm_name': name, 'model_type': typ, 'api_base': OL, 'api_key': 'x', 'max_tokens': 8192}))
         if r.ok and r.json().get('code') == 0: break
 key = None
 for p in ['/v1/system/new_token', '/api/v1/system/new_token', '/api/v1/system/tokens', '/api/v1/tokens']:
     r = S.post(B + p, json={}); print('token', p, r.status_code)
     if r.ok and r.json().get('code') == 0: d = r.json()['data']; key = d.get('token') if isinstance(d, dict) else d; print('token ok (not printed)'); break
-TR = ['/api/v1' + r if not r.startswith('/api') else r for r in routes if 'tenant' in r.lower()][:4]
+TR = [r for r in routes if 'tenant' in r.lower()][:4]
 for p in TR:
     ti = show('tenant get ' + p, S.get(B + p))
     try:
@@ -41,7 +42,7 @@ for p in TR:
         if r.ok and r.json().get('code') == 0: break
     except Exception as e: print('tenant', e)
 H = {'Authorization': f'Bearer {key}'}
-ds = show('dataset', requests.post(B + '/api/v1/datasets', headers=H, json={'name': 'fansa', 'embedding_model': 'nomic-embed-text@Ollama'})).json()['data']['id']
+ds = show('dataset', requests.post(B + '/api/v1/datasets', headers=H, json={'name': 'fansa', 'language': 'English', 'parse_type': 1, 'parser_id': 'naive', 'embedding_model': 'nomic-embed-text@Ollama'})).json()['data']['id']
 files = sorted(os.listdir('docs')); ids = []; t0 = time.time()
 for i in range(0, len(files), 20):
     fs = [('file', (f, open('docs/' + f, 'rb'), 'text/plain')) for f in files[i:i + 20]]
