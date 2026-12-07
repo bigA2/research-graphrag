@@ -33,11 +33,11 @@ for typ, name in [('chat', 'qwen2.5:3b'), ('embedding', 'nomic-embed-text')]:
     show(f'POST model {typ}', S.post(B + f'/api/v1/providers/{pid}/instances/local/models', json={'model_name': name, 'model_type': [typ], 'max_tokens': 8192}))
 show('GET instance models', S.get(B + f'/api/v1/providers/{pid}/instances/local/models'))
 mm = S.get(B + '/api/v1/users/me/models').json().get('data', {}); print('me/models keys', list(mm)[:30])
-EMB = 'nomic-embed-text@Ollama'
+EMB = 'nomic-embed-text@Ollama'; LLM = 'qwen2.5:3b@Ollama'
 for llm, emb in [('qwen2.5:3b@Ollama', 'nomic-embed-text@Ollama'), ('qwen2.5:3b@local@Ollama', 'nomic-embed-text@local@Ollama'), ('qwen2.5:3b___local@Ollama', 'nomic-embed-text___local@Ollama')]:
     body = {k: mm.get(k) or '' for k in ['tenant_id', 'asr_id', 'img2txt_id']}; body.update(llm_id=llm, embd_id=emb)
     r = show('patch users/me/models', S.patch(B + '/api/v1/users/me/models', json=body))
-    if r.ok and r.json().get('code') == 0: EMB = emb; break
+    if r.ok and r.json().get('code') == 0: EMB = emb; LLM = llm; break
 show('GET my models', S.get(B + '/api/v1/users/me/models'))
 key = None
 for p in ['/v1/system/new_token', '/api/v1/system/new_token', '/api/v1/system/tokens', '/api/v1/tokens']:
@@ -61,12 +61,15 @@ for i in range(0, len(files), 20):
     else: show('upload', r)
 show('parse', requests.post(f'{B}/api/v1/datasets/{ds}/chunks', headers=H, json={'document_ids': ids}))
 for _ in range(180):
-    r = requests.get(f'{B}/api/v1/datasets/{ds}/documents?page_size=500', headers=H).json()['data']
+    j = requests.get(f'{B}/api/v1/datasets/{ds}/documents?page_size=500', headers=H).json()
+    if 'data' not in j: j = S.get(f'{B}/api/v1/datasets/{ds}/documents?page_size=500').json()
+    if 'data' not in j: print('doclist', str(j)[:400], 'ids', len(ids)); break
+    r = j['data']
     docs = r.get('docs', r) if isinstance(r, dict) else r; st = [d.get('run') for d in docs]
     if all(s in ('DONE', 'FAIL', '3', '4') for s in st): break
     time.sleep(10)
-print('ingest s', round(time.time() - t0), 'states', {s: st.count(s) for s in set(st)}, flush=True)
-chat = show('chat', requests.post(B + '/api/v1/chats', headers=H, json={'name': 'fansa', 'dataset_ids': [ds], 'llm': {'model_name': 'qwen2.5:3b@Ollama'}})).json()['data']['id']
+print('upload ids', len(ids), flush=True); print('ingest s', round(time.time() - t0), 'states', {s: st.count(s) for s in set(st)}, flush=True)
+chat = show('chat', requests.post(B + '/api/v1/chats', headers=H, json={'name': 'fansa', 'dataset_ids': [ds], 'llm': {'model_name': LLM}})).json()['data']['id']
 cases = json.load(open('cases.json', encoding='utf-8'))
 if os.environ.get('SMOKE') == '1': cases = cases[:2]
 for c in cases:
