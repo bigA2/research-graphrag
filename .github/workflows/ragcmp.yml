@@ -1,0 +1,55 @@
+# RAG comparison (7 Dec): RAGFlow v1.0.0 vs AnythingLLM v1.20.0 on the PUBLIC fansachat.com pages, same free local model
+# (Ollama qwen2.5:3b + nomic-embed-text on the runner). No keys, no private data. Our own engine is scored locally from the 6 Dec bench.
+name: ragcmp
+on:
+  workflow_dispatch:
+    inputs:
+      smoke: { description: "1 = setup + 2 questions only", default: "1" }
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy: { fail-fast: false, matrix: { sys: [anythingllm, ragflow] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - name: Ollama (free local model, listens for containers)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh >/dev/null
+          sudo systemctl stop ollama || true; (OLLAMA_HOST=0.0.0.0 ollama serve > ollama.log 2>&1 &); sleep 5
+          ollama pull qwen2.5:3b >/dev/null && ollama pull nomic-embed-text >/dev/null && ollama list
+      - name: Corpus (public site pages)
+        working-directory: bench
+        run: pip install -q requests pycryptodome && python corpus.py
+      - name: AnythingLLM
+        if: matrix.sys == 'anythingllm'
+        working-directory: bench
+        env: { SMOKE: "${{ inputs.smoke }}" }
+        run: |
+          mkdir -p /tmp/allm && chmod 777 /tmp/allm && touch /tmp/allm/.env && chmod 666 /tmp/allm/.env
+          docker run -d --name allm -p 3001:3001 --add-host=host.docker.internal:host-gateway -v /tmp/allm:/app/server/storage -v /tmp/allm/.env:/app/server/.env \
+            -e STORAGE_DIR=/app/server/storage -e LLM_PROVIDER=ollama -e OLLAMA_BASE_PATH=http://host.docker.internal:11434 -e OLLAMA_MODEL_PREF=qwen2.5:3b \
+            -e OLLAMA_MODEL_TOKEN_LIMIT=8192 -e EMBEDDING_ENGINE=ollama -e EMBEDDING_BASE_PATH=http://host.docker.internal:11434 \
+            -e EMBEDDING_MODEL_PREF=nomic-embed-text:latest -e EMBEDDING_MODEL_MAX_CHUNK_LENGTH=8192 -e VECTOR_DB=lancedb -e DISABLE_TELEMETRY=true \
+            mintplexlabs/anythingllm:1.20.0 || docker run -d --name allm -p 3001:3001 --add-host=host.docker.internal:host-gateway -v /tmp/allm:/app/server/storage \
+            -e STORAGE_DIR=/app/server/storage -e LLM_PROVIDER=ollama -e OLLAMA_BASE_PATH=http://host.docker.internal:11434 -e OLLAMA_MODEL_PREF=qwen2.5:3b \
+            -e OLLAMA_MODEL_TOKEN_LIMIT=8192 -e EMBEDDING_ENGINE=ollama -e EMBEDDING_BASE_PATH=http://host.docker.internal:11434 \
+            -e EMBEDDING_MODEL_PREF=nomic-embed-text:latest -e EMBEDDING_MODEL_MAX_CHUNK_LENGTH=8192 -e VECTOR_DB=lancedb -e DISABLE_TELEMETRY=true mintplexlabs/anythingllm:latest
+          python anything.py || (docker logs allm | tail -30; exit 1)
+      - name: RAGFlow
+        if: matrix.sys == 'ragflow'
+        working-directory: bench
+        env: { SMOKE: "${{ inputs.smoke }}" }
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          git clone -q --depth 1 --branch v1.0.0 https://github.com/infiniflow/ragflow /tmp/rf
+          (cd /tmp/rf/docker && docker compose -f docker-compose.yml up -d 2>&1 | tail -5)
+          python ragflow.py || (docker logs ragflow-server 2>&1 | tail -40; exit 1)
+      - name: Score
+        if: always()
+        working-directory: bench
+        run: ls out_*.json && python score.py || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.sys }}", path: "bench/out_*.json\nbench/apps.json\nbench/REPORT.md", retention-days: 7 }
